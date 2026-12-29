@@ -21,3 +21,8 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE TABLE IF NOT EXISTS translations (k text PRIMARY KEY, v jsonb NOT NULL);
 CREATE TABLE IF NOT EXISTS migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS started timestamptz;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS metrics jsonb;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS elapsed_ms bigint;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS metrics jsonb;
+CREATE INDEX IF NOT EXISTS job_history ON events (job, at);

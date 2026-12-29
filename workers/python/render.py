@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -8,8 +10,9 @@ from pathlib import Path
 import av
 import cv2
 import numpy as np
-from inpaint import Background
-from media import probe, tool
+from inpaint import Background, Lama
+from media import decoded, execute, probe, tool
+from models import digest
 from subtitles import subtitles
 
 
@@ -56,10 +59,10 @@ def paint(frame, boxes, opts, background=None):
             continue
         mode = opts.get("effect")
         strength = opts.get("strength", 15)
-        if mode == "inpaint":
-            # Restrict Telea to a local window. Surrounding pixels seed the fill.
-            a, c = max(0, x - 10), max(0, y - 10)
-            roi = frame[c : v + 10, a : u + 10]
+        if mode in ("inpaint", "lama"):
+            pad = max(32, min(180, max(u - x, v - y) // 2)) if mode == "lama" else 20
+            a, c = max(0, x - pad), max(0, y - pad)
+            roi = frame[c : v + pad, a : u + pad]
             mask = np.zeros(roi.shape[:2], np.uint8)
             mask[y - c : v - c, x - a : u - a] = 255
             if protect:
@@ -78,8 +81,7 @@ def paint(frame, boxes, opts, background=None):
         frame[t:b, left:r] = hud
 
 
-def stream(p, pipe, limit, progress):
-    background = Background() if p["options"].get("effect") == "inpaint" else None
+def stream(p, pipe, start, end, progress, background):
     active = []
     windows = sorted(
         [(c["start"], c["end"], c["rect"]) for c in p["cues"] if "rect" in c]
@@ -87,25 +89,14 @@ def stream(p, pipe, limit, progress):
     )
     pos = 0
     time_base = Fraction(1, 1000000)
-    with (
-        av.open(p["path"], options={"protocol_whitelist": "file,pipe"}) as source,
-        av.open(pipe, "w", format="nut") as mux,
-    ):
-        original = source.streams.video[0]
-        out = mux.add_stream("rawvideo", rate=original.average_rate or 30)
-        out.width, out.height = original.width, original.height
+    info = p["info"]
+    with av.open(pipe, "w", format="nut") as mux:
+        out = mux.add_stream("rawvideo", rate=Fraction(info.get("fps", "30/1")) or 30)
+        out.width, out.height = info["width"], info["height"]
         out.pix_fmt = "bgr24"
-        out.time_base = time_base
-        out.codec_context.time_base = time_base
-        origin = None
-        for src in source.decode(video=0):
-            if src.pts is None:
-                continue
-            if origin is None:
-                origin = src.time
-            ts = src.time - origin
-            if ts >= limit:
-                break
+        out.time_base = out.codec_context.time_base = time_base
+        first = None
+        for ts, src in decoded(p, max(0, start - 0.75) if background else start, end):
             while pos < len(windows) and windows[pos][0] <= ts:
                 active.append(windows[pos])
                 pos += 1
@@ -114,18 +105,22 @@ def stream(p, pipe, limit, progress):
             if background:
                 background.observe(mat, ts, bool(active))
             paint(mat, [e[2] for e in active], p["options"], background)
+            if ts < start - 1e-7:
+                continue
+            if first is None:
+                first = ts
             frame = av.VideoFrame.from_ndarray(mat, format="bgr24")
-            frame.pts, frame.time_base = round(ts * 1000000), time_base
+            frame.pts, frame.time_base = round((ts - start) * 1000000), time_base
             for packet in out.encode(frame):
                 mux.mux(packet)
-            progress(ts / limit)
+            progress(ts)
         for packet in out.encode():
             mux.mux(packet)
 
+    return first
 
-def encode(p, path, progress, preview, encoder):
-    info = p["info"]
-    limit = min(10.0, info["duration"]) if preview else info["duration"]
+
+def encode_part(p, path, start, end, progress, encoder, background):
     q = str(p["options"].get("quality", 20))
     quality = (
         ["-cq", q, "-b:v", "0"]
@@ -141,16 +136,8 @@ def encode(p, path, progress, preview, encoder):
         "nut",
         "-i",
         "pipe:0",
-        "-protocol_whitelist",
-        "file,pipe",
-        "-i",
-        p["path"],
-        "-map",
-        "0:v:0",
-        "-map",
-        "1:a:0?",
         "-vf",
-        "ass=vi.ass",
+        f"setpts=PTS+{start}/TB,ass=vi.ass,setpts=PTS-STARTPTS",
         "-fps_mode",
         "passthrough",
         "-enc_time_base",
@@ -160,29 +147,138 @@ def encode(p, path, progress, preview, encoder):
         "-c:v",
         encoder,
         *quality,
-        "-c:a",
-        "aac" if preview else "copy",
+        "-video_track_timescale",
+        "90000",
     ]
-    if preview:
-        args.extend(["-t", str(limit)])
-    if path.suffix == ".mp4":
-        args.extend(["-movflags", "+faststart"])
     with subprocess.Popen([*args, str(path)], stdin=subprocess.PIPE) as proc:
         try:
-            stream(p, proc.stdin, limit, progress)
+            first = stream(p, proc.stdin, start, end, progress, background)
         except (BrokenPipeError, av.error.FFmpegError) as exc:
-            raise ValueError("Lỗi mã hóa, thử CPU hoặc MKV để giữ âm thanh.") from exc
+            raise ValueError("Lỗi mã hóa. Kiểm tra codec hoặc dung lượng.") from exc
         finally:
             proc.stdin.close()
-        if proc.wait():
-            raise ValueError("FFmpeg không thể xuất. Thử CPU hoặc MKV để giữ âm thanh.")
+        if proc.wait() or first is None:
+            raise ValueError("FFmpeg không thể mã hóa đoạn video")
+    return first
+
+
+PART_SECONDS = 120
+
+
+def encode(p, path, progress, preview, encoder):
+    duration = p["info"]["duration"]
+    begin = max(0, min(p.get("previewStart", 0), duration - 10)) if preview else 0
+    limit = min(duration, begin + 10) if preview else duration
+    opts = p["options"]
+    model = Lama(opts.get("gpu", True), progress) if opts.get("effect") == "lama" else None
+    bg = Background(model) if opts.get("effect") in ("inpaint", "lama") else None
+    fingerprint = hashlib.sha256(
+        json.dumps(
+            [
+                3,
+                p["path"],
+                p.get("stamp"),
+                p["info"],
+                opts,
+                encoder,
+                p["tracks"],
+                p["cues"],
+                PART_SECONDS,
+            ],
+            sort_keys=True,
+            ensure_ascii=False,
+        ).encode()
+    ).hexdigest()
+    folder = Path(".") if preview else Path(p.get("segmentsDir", "."))
+    if folder.is_symlink():
+        raise ValueError("Thư mục checkpoint không hợp lệ")
+    folder.mkdir(exist_ok=True)
+    parts = []
+    reused = 0
+    start = begin
+
+    def report(t):
+        progress(0.97 * (t - begin) / (limit - begin))
+
+    while start < limit:
+        end = min(limit, start + PART_SECONDS)
+        if limit - end < 1:
+            end = limit
+        if shutil.disk_usage(folder).free < 128 * 1024**2:
+            raise ValueError("Ổ lưu checkpoint gần đầy. Giải phóng dung lượng rồi tiếp tục.")
+        part = folder / Path("sample.mp4" if preview else f"part-{len(parts):06d}.mp4")
+        marker = part.with_suffix(".json")
+        first = None
+        if not preview and marker.exists() and part.exists():
+            try:
+                item = json.loads(marker.read_text())
+                if item["key"] == fingerprint and item["sha"] == digest(part):
+                    first = item["first"]
+                    reused += 1
+            except (KeyError, ValueError, TypeError):
+                pass
+        if first is None:
+            temp = folder / "encoding.mp4"
+            if bg:
+                bg = Background(model)
+            first = encode_part(p, temp, start, end, report, encoder, bg)
+            temp.replace(part)
+            if not preview:
+                temp = marker.with_suffix(".tmp")
+                temp.write_text(json.dumps(dict(key=fingerprint, first=first, sha=digest(part))))
+                temp.replace(marker)
+        parts.append((part, first))
+        report(end)
+        start = end
+
+    # Preserve VFR offsets using actual first PTS instead of assumed chunk length.
+    concat = folder / "parts.txt"
+    concat.write_text(
+        "".join(
+            f"file {part.name}\nduration {(parts[i + 1][1] if i + 1 < len(parts) else limit) - t:.9f}\n"
+            for i, (part, t) in enumerate(parts)
+        )
+    )
+    args = [tool("ffmpeg"), "-v", "error", "-y", "-f", "concat", "-safe", "1", "-i", str(concat)]
+    if preview:
+        args.extend(["-ss", str(begin)])
+    args.extend(
+        [
+            "-protocol_whitelist",
+            "file,pipe",
+            "-i",
+            p["path"],
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0?",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac" if preview else "copy",
+        ]
+    )
+    if preview:
+        args.extend(["-t", str(limit - begin)])
+    if path.suffix == ".mp4":
+        args.extend(["-movflags", "+faststart"])
+    execute([*args, str(path)])
     actual = probe(path)
+    info = p["info"]
     if (
-        abs(actual["duration"] - limit) > 0.5
+        abs(actual["duration"] - (limit - begin)) > 0.5
         or any(actual[k] != info[k] for k in ("width", "height"))
         or (info["audio"] and not actual["audio"])
     ):
         raise ValueError("Kiểm tra đầu ra thất bại")
+    return dict(
+        previewStart=begin,
+        segments=len(parts),
+        resumed=reused,
+        decoder=p.get("decoder"),
+        lamaCalls=model.calls if model else 0,
+        fillDevice=model.net.get_providers()[0] if model else None,
+    )
 
 
 def publish(tmp, directory, stem, suffix):
@@ -210,7 +306,7 @@ def publish(tmp, directory, stem, suffix):
     raise ValueError("Quá nhiều tên trùng")
 
 
-def export(p, progress, preview):
+def export(p, progress, preview, commit=None):
     subtitles(p)
     opts = p["options"]
     directory = Path.cwd() if preview else Path(p["output"])
@@ -226,8 +322,31 @@ def export(p, progress, preview):
         raise ValueError("Không đủ dung lượng trống")
     with tempfile.TemporaryDirectory(dir=directory, prefix=".reup-") as folder:
         tmp = Path(folder) / ("render" + suffix)
-        encode(p, tmp, progress, preview, encoder)
+        try:
+            stats = encode(p, tmp, progress, preview, encoder)
+        except ValueError:
+            if encoder.startswith("lib"):
+                raise
+            encoder = select_encoder(False, not preview and opts.get("codec") == "hevc")
+            stats = encode(p, tmp, progress, preview, encoder)
         if preview:
             os.replace(tmp, "preview.mp4")
-            return {"preview": True}
-        return {"result": publish(tmp, directory, Path(p["path"]).stem, suffix), "encoder": encoder}
+            return {"preview": True, **stats}
+        if commit:
+            commit()
+        result = publish(tmp, directory, Path(p["path"]).stem, suffix)
+        # Publication has succeeded. A locked cache file must not fail the job.
+        scratch = Path(p.get("segmentsDir", "."))
+        for i in range(stats["segments"]):
+            for ext in ("mp4", "json"):
+                try:
+                    (scratch / f"part-{i:06d}.{ext}").unlink(missing_ok=True)
+                except OSError:
+                    pass
+        if "segmentsDir" in p:
+            try:
+                (scratch / "parts.txt").unlink(missing_ok=True)
+                scratch.rmdir()
+            except OSError:
+                pass
+        return {"result": result, "encoder": encoder, **stats}

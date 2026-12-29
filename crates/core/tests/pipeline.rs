@@ -79,13 +79,35 @@ fn full_pipeline() {
     assert!(d["cues"][0]["zh"].as_str().unwrap().contains("红石"));
     core.call("manual", data.clone()).unwrap();
     check("review");
+    core.call(
+        "draft",
+        json!({"id":1,"lines":["Đá đỏ"],"font":"Tahoma","position":0.5}),
+    )
+    .unwrap();
+    let saved = core.call("detail", data.clone()).unwrap();
+    assert_eq!(saved["cues"][0]["vi"], "Đá đỏ");
+    assert_eq!(saved["options"]["font"], "Tahoma");
     for (stage, expected) in [("preview", "review"), ("render", "done")] {
         core.call(stage, json!({"id":1,"lines":["Mình cần thêm đá đỏ."]}))
             .unwrap();
         core.tick().unwrap();
         check(expected);
     }
+    let events = core.call("history", data.clone()).unwrap();
+    assert!(events
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["stage"] == "render" && e["metrics"]["peak"].as_i64().unwrap_or_default() > 0));
     let result = core.call("detail", data).unwrap();
+    assert!(!core.job(1).join("part-000000.mp4").exists());
+    assert!(
+        core.call("models", json!({"model":"tiny"})).unwrap()["bytes"]
+            .as_u64()
+            .unwrap()
+            > 75000000
+    );
+    assert_eq!(core.call("cleanup", Value::Null).unwrap(), 0);
     let output = PathBuf::from(result["result"].as_str().unwrap());
     for ext in ["mp4", "ass", "srt", "vtt"] {
         assert!(output.with_extension(ext).is_file());
@@ -113,4 +135,36 @@ fn cleanup(core: Engine) {
     let dir = core.home.clone();
     drop(core);
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+#[ignore = "requires the packaged worker and a local video"]
+fn pause_during_ocr() {
+    let core = instance();
+    let source = env::var("REUP_VIDEO").unwrap();
+    let data = json!({"id":1});
+    core.call("enqueue",json!({"rights":true,"sources":[source],"output":core.home,"options":{"auto":true,"gpu":false}})).unwrap();
+    core.tick().unwrap();
+    std::thread::scope(|scope| {
+        let job = scope.spawn(|| core.tick());
+        for _ in 0..200 {
+            let rows = core.call("list", Value::Null).unwrap();
+            if rows[0]["status"] == "running" && rows[0]["metrics"].is_object() {
+                core.call("pause", data.clone()).unwrap();
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        job.join().unwrap().unwrap();
+    });
+    let rows = core.call("list", Value::Null).unwrap();
+    assert_eq!(rows[0]["status"], "paused", "{rows}");
+    assert_eq!(rows[0]["stage"], "ocr");
+    core.call("resume", data).unwrap();
+    core.tick().unwrap();
+    assert_eq!(
+        core.call("list", Value::Null).unwrap()[0]["stage"],
+        "speech"
+    );
+    cleanup(core);
 }

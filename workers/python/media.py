@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 
@@ -62,6 +63,7 @@ def probe(path):
         height=video["height"],
         duration=duration,
         audio=audio.get("codec_name"),
+        fps=video["avg_frame_rate"] if video.get("avg_frame_rate") not in (None, "0/0") else "30/1",
         offset=float(audio.get("start_time", origin)) - origin,
     )
 
@@ -71,6 +73,15 @@ def download(url, height, progress):
     args = [
         tool("yt-dlp"),
         "--ignore-config",
+        "--socket-timeout",
+        "30",
+        "--retries",
+        "4",
+        "--fragment-retries",
+        "4",
+        "--retry-sleep",
+        "exp=1:16",
+        "--continue",
         "--encoding",
         "utf-8",
         "--no-playlist",
@@ -79,7 +90,7 @@ def download(url, height, progress):
         "--newline",
         "--progress",
         "--progress-template",
-        "download:%(progress._percent_str)s",
+        "download:transfer|%(progress._percent_str)s|%(progress.speed)s|%(progress.eta)s",
         "--print",
         "after_move:filepath",
         "--no-simulate",
@@ -100,9 +111,14 @@ def download(url, height, progress):
     ) as proc:
         for line in proc.stdout:
             line = line.strip()
-            if line.endswith("%"):
+            if line.startswith("transfer|"):
                 try:
-                    progress(float(line[:-1]) / 110)
+                    _, percent, speed, eta = line.split("|")
+                    progress(
+                        float(percent.strip().rstrip("%")) / 110,
+                        speed=float(speed) if speed != "NA" else None,
+                        eta=float(eta) if eta != "NA" else None,
+                    )
                 except ValueError:
                     pass
             elif Path(line).name.startswith("source."):
@@ -135,22 +151,56 @@ def prepare(p, progress):
         ]
     )
     stat = Path(path).stat()
-    return {"path": path, "info": info, "stamp": [stat.st_size, stat.st_mtime_ns]}
+    result = {"path": path, "info": info, "stamp": [stat.st_size, stat.st_mtime_ns]}
+    if folder := p["options"].get("scratch"):
+        root = Path(folder)
+        if not root.is_absolute() or not root.is_dir():
+            raise ValueError("Thư mục tạm không còn khả dụng")
+        result["segmentsDir"] = str(root / ("Reup-" + uuid.uuid4().hex))
+    return result
 
 
-def frames(p, interval=0):
+def decoded(p, start=0, end=float("inf")):
+    """Seek to the preceding keyframe. Fall back on software if NVDEC cannot start."""
     import av
+    from av.codec.hwaccel import HWAccel
+    from models import nvidia
 
-    with av.open(p["path"], options={"protocol_whitelist": "file,pipe"}) as video:
-        origin = None
-        due = 0
-        for frame in video.decode(video=0):
-            if frame.pts is None:
-                continue
-            if origin is None:
-                origin = frame.time
-            t = frame.time - origin
-            if t + 1e-6 < due:
-                continue
-            due = t + interval
-            yield t, frame.to_ndarray(format="bgr24")
+    gpu = p["options"].get("gpu", True) and nvidia()
+    for hw in [True, False] if gpu else [False]:
+        emitted = False
+        try:
+            accel = HWAccel("cuda", allow_software_fallback=True) if hw else None
+            with av.open(
+                p["path"], options={"protocol_whitelist": "file,pipe"}, hwaccel=accel
+            ) as video:
+                stream = video.streams.video[0]
+                origin = stream.start_time
+                if start and origin is not None:
+                    video.seek(origin + int(start / stream.time_base), stream=stream)
+                for frame in video.decode(video=0):
+                    if frame.pts is None:
+                        continue
+                    if origin is None:
+                        origin = frame.pts
+                    t = float((frame.pts - origin) * stream.time_base)
+                    if t < start - 1e-7:
+                        continue
+                    if t >= end - 1e-7:
+                        return
+                    emitted = True
+                    p["decoder"] = "NVDEC" if stream.codec_context.is_hwaccel else "CPU"
+                    yield t, frame
+                return
+        except (av.error.FFmpegError, RuntimeError, ValueError, NotImplementedError):
+            if emitted or not hw:
+                raise
+
+
+def frames(p, interval=0, start=0):
+    due = start
+    for t, frame in decoded(p, start):
+        if t + 1e-6 < due:
+            continue
+        due = t + interval
+        yield t, frame.to_ndarray(format="bgr24")

@@ -1,3 +1,4 @@
+mod cache;
 #[cfg(windows)]
 mod process_tree;
 mod secret;
@@ -15,6 +16,7 @@ pub struct Engine {
     pub home: PathBuf,
     pub worker: PathBuf,
     db: Database,
+    model_check: std::sync::Mutex<()>,
 }
 const STEPS: [&str; 8] = [
     "import",
@@ -85,6 +87,47 @@ pub fn validate_source(source: &str) -> Result<()> {
     }
     Ok(())
 }
+fn validate_box(rect: &Value) -> Result<()> {
+    let coords = rect.as_array().context("Cần chọn vùng")?;
+    ensure!(
+        coords.len() == 4
+            && coords
+                .iter()
+                .all(|v| v.as_f64().is_some_and(|x| (0.0..=1.0).contains(&x))),
+        "Vùng không hợp lệ"
+    );
+    for k in 0..2 {
+        ensure!(
+            coords[k + 2].as_f64().unwrap() - coords[k].as_f64().unwrap() >= 0.005,
+            "Vùng quá nhỏ"
+        );
+    }
+    Ok(())
+}
+
+fn validate_options(opts: &Value) -> Result<()> {
+    ensure!(opts.is_object(), "Thiếu cấu hình");
+    for key in ["face", "hud", "subtitle"] {
+        if !opts[key].is_null() {
+            validate_box(&opts[key])?;
+        }
+    }
+    for (key, min, max) in [
+        ("size", 0.03, 0.08),
+        ("position", 0.05, 0.95),
+        ("quality", 15., 32.),
+        ("strength", 4., 32.),
+    ] {
+        if !opts[key].is_null() {
+            ensure!(
+                opts[key].as_f64().is_some_and(|x| (min..=max).contains(&x)),
+                "Kiểm tra {key}"
+            );
+        }
+    }
+    Ok(())
+}
+
 impl Engine {
     pub fn open(home: PathBuf, worker: PathBuf) -> Result<Self> {
         // Tauri can return verbatim Windows paths. PostgreSQL invokes sibling
@@ -95,7 +138,12 @@ impl Engine {
             dunce::simplified(&worker).to_path_buf(),
         );
         let db = Database::open(&home, &worker)?;
-        Ok(Self { home, worker, db })
+        Ok(Self {
+            home,
+            worker,
+            db,
+            model_check: Default::default(),
+        })
     }
     pub fn shutdown(&self) {
         self.db.shutdown()
@@ -106,6 +154,26 @@ impl Engine {
     pub fn call(&self, action: &str, data: Value) -> Result<Value> {
         let mut db = self.db.lock()?;
         match action {
+            "models" => {
+                drop(db);
+                let _guard = self
+                    .model_check
+                    .try_lock()
+                    .map_err(|_| anyhow::anyhow!("Đang xác minh mô hình"))?;
+                return self.process(0, "models", &json!({"model":data["model"]}), |_| Ok(()));
+            }
+            "cleanup" => {
+                let rows = db.query(
+                    "SELECT id FROM jobs WHERE status IN ('done','cancelled')",
+                    &[],
+                )?;
+                drop(db);
+                let bytes: u64 = rows
+                    .into_iter()
+                    .map(|r| self.clear_segments(r.get(0)))
+                    .sum();
+                return Ok(json!(bytes));
+            }
             "settings" => {
                 let s = settings(&mut db)?;
                 return Ok(json!({"prefs":s,"configured":!api_key(&mut db,&s)?.is_empty()}));
@@ -135,9 +203,15 @@ impl Engine {
                 translate(None, &provider, &cfg, &mut cues, |_| Ok(()))?;
                 return Ok(cues[0]["vi"].clone());
             }
+            "history" => {
+                let rows=db.query("SELECT stage,status,at,elapsed_ms,metrics FROM events WHERE job=$1 ORDER BY at DESC,ctid DESC LIMIT 100",&[&id(&data)?])?;
+                return Ok(Value::Array(rows.iter().map(|r| json!({
+                    "stage":r.get::<_,String>(0),"status":r.get::<_,String>(1),"at":r.get::<_,i64>(2),"ms":r.get::<_,Option<i64>>(3),"metrics":r.get::<_,Option<Value>>(4)
+                })).collect()));
+            }
             "list" => {
                 let mut jobs = Vec::new();
-                for r in db.query("SELECT id,status,step,progress,payload->>'source',error,created,payload->>'result'
+                for r in db.query("SELECT id,status,step,progress,payload->>'source',error,created,payload->>'result',metrics,extract(epoch from (clock_timestamp()-started))::float8,payload->>'encoder',payload->>'device',payload->>'decoder',payload->>'ocrDevice',payload->>'cameraDevice'
                     FROM jobs ORDER BY id DESC",&[])?{
                     jobs.push(json!({
                         "id":r.get::<_,i64>(0),
@@ -147,7 +221,14 @@ impl Engine {
                         "source":r.get::<_,String>(4),
                         "output":r.get::<_,Option<String>>(7),
                         "error":r.get::<_,String>(5),
-                        "created":r.get::<_,i64>(6)
+                        "created":r.get::<_,i64>(6),
+                        "metrics":r.get::<_,Option<Value>>(8),
+                        "elapsed":r.get::<_,Option<f64>>(9),
+                        "encoder":r.get::<_,Option<String>>(10),
+                        "asr":r.get::<_,Option<String>>(11),
+                        "decoder":r.get::<_,Option<String>>(12),
+                        "ocr":r.get::<_,Option<String>>(13),
+                        "camera":r.get::<_,Option<String>>(14)
                     }));
                 }
                 return Ok(json!(jobs));
@@ -163,6 +244,7 @@ impl Engine {
                     data["rights"] == true && !sources.is_empty() && sources.len() <= 100,
                     "Xác nhận quyền sử dụng và chọn 1–100 video"
                 );
+                validate_options(&data["options"])?;
                 let output = Path::new(text(&data, "output")?);
                 ensure!(
                     output.is_absolute() && output.is_dir(),
@@ -182,8 +264,8 @@ impl Engine {
             }
             "pause" | "cancel" | "resume" => {
                 let sql=match action{
- "pause"=>"UPDATE jobs SET status=CASE status WHEN 'running' THEN 'pausing' ELSE 'paused' END WHERE id=$1 AND status IN ('queued','running')",
- "cancel"=>"UPDATE jobs SET status='cancelled' WHERE id=$1 AND status NOT IN ('done','cancelled')",
+ "pause"=>"UPDATE jobs SET status=CASE status WHEN 'running' THEN 'pausing' ELSE 'paused' END WHERE id=$1 AND status IN ('queued','running') AND NOT(status='running' AND step=7 AND progress>=0.99)",
+ "cancel"=>"UPDATE jobs SET status='cancelled' WHERE id=$1 AND status NOT IN ('done','cancelled') AND NOT(status='running' AND step=7 AND progress>=0.99)",
  _=>"UPDATE jobs SET status='queued',error='' WHERE id=$1 AND status IN ('failed','paused')"
  };
                 ensure!(
@@ -194,10 +276,13 @@ impl Engine {
             "reselect" => {
                 ensure!(db.execute("UPDATE jobs SET status='regions',error='',step=1,payload=jsonb_set(payload,'{options,auto}','false'::jsonb) WHERE id=$1 AND status='failed' AND step BETWEEN 1 AND 4",&[&id(&data)?])?==1,"Không thể chọn lại vùng");
             }
+            "edit" => {
+                ensure!(db.execute("UPDATE jobs SET status='review',error='' WHERE id=$1 AND step>=6 AND status='failed'",&[&id(&data)?])?==1,"Không thể sửa tác vụ");
+            }
             "manual" => {
                 ensure!(db.execute("UPDATE jobs SET status='review',error='' WHERE id=$1 AND step=5 AND status='failed'",&[&id(&data)?])?==1,"Chưa có phụ đề");
             }
-            "regions" | "preview" | "render" => {
+            "regions" | "preview" | "render" | "draft" => {
                 let n = id(&data)?;
                 let mut tx = db.transaction()?;
                 let row = tx.query_one(
@@ -222,12 +307,32 @@ impl Engine {
                     ensure!(lines.len() == cues.len(), "Sai số câu");
                     for (line, cue) in lines.iter().zip(cues) {
                         let v = line.as_str().unwrap_or("").trim();
-                        ensure!(!v.is_empty() && v.len() < 2048, "Câu trống hoặc quá dài");
+                        ensure!(
+                            (action == "draft" || !v.is_empty()) && v.len() < 2048,
+                            "Câu trống hoặc quá dài"
+                        );
                         cue["vi"] = json!(v);
                     }
                     if let Some(rect) = data["face"].as_array() {
-                        ensure!(rect.len() == 4, "Vùng không hợp lệ");
+                        validate_box(&data["face"])?;
                         p["tracks"] = json!([[0, p["info"]["duration"], rect]]);
+                    }
+                    for key in [
+                        "size", "font", "position", "color", "effect", "format", "codec", "gpu",
+                        "outline", "panel", "shadow",
+                    ] {
+                        if let Some(value) = data.get(key) {
+                            p["options"][key] = value.clone();
+                        }
+                    }
+                    if action == "preview" {
+                        p["previewStart"] = json!(data["start"].as_f64().unwrap_or_default());
+                    }
+                    validate_options(&p["options"])?;
+                    if action == "draft" {
+                        tx.execute("UPDATE jobs SET payload=$1 WHERE id=$2", &[&p, &n])?;
+                        tx.commit()?;
+                        return Ok(Value::Null);
                     }
                     if action == "render" {
                         7
@@ -235,6 +340,7 @@ impl Engine {
                         6
                     }
                 };
+                validate_options(&p["options"])?;
                 tx.execute("UPDATE jobs SET status='queued',payload=$1,step=$2,progress=0,error='' WHERE id=$3",&[&p,&step,&n])?;
                 tx.commit()?;
             }
@@ -244,7 +350,7 @@ impl Engine {
     }
     pub fn tick(&self) -> Result<bool> {
         let Some(row) = self.db.lock()?.query_opt(
-            "UPDATE jobs SET status='running',progress=0 WHERE id=(
+            "UPDATE jobs SET status='running',progress=0,started=clock_timestamp(),metrics=NULL WHERE id=(
                 SELECT id FROM jobs WHERE status='queued' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
             ) RETURNING id,step,payload",
             &[],
@@ -260,10 +366,11 @@ impl Engine {
             "INSERT INTO events(job,stage,status) VALUES($1,$2,'running')",
             &[&n, &stage],
         )?;
+        let start = std::time::Instant::now();
         let progress = |v: f64| -> Result<()> {
             ensure!(
                 self.db.lock()?.execute(
-                    "UPDATE jobs SET progress=$1 WHERE id=$2 AND status IN ('running','pausing')",
+                    "UPDATE jobs SET progress=$1 WHERE id=$2 AND status='running'",
                     &[&v.clamp(0., 1.), &n]
                 )? == 1,
                 "Đã hủy"
@@ -286,7 +393,23 @@ impl Engine {
                 )?;
                 return Ok(json!({"cues":cues}));
             }
-            self.process(n, stage, &p, progress)
+            match self.process(n, stage, &p, progress) {
+                Err(e)
+                    if matches!(stage, "ocr" | "camera" | "speech")
+                        && p["options"]["gpu"] != false
+                        && e.to_string().starts_with("Worker thoát đột ngột") =>
+                {
+                    progress(0.)?;
+                    self.db.lock()?.execute(
+                        "INSERT INTO events(job,stage,status) VALUES($1,$2,'retry_cpu')",
+                        &[&n, &stage],
+                    )?;
+                    let mut retry = p.clone();
+                    retry["options"]["gpu"] = json!(false);
+                    self.process(n, stage, &retry, progress)
+                }
+                result => result,
+            }
         };
         match run() {
             Ok(changes) => {
@@ -315,15 +438,24 @@ impl Engine {
             }
             Err(e) => {
                 self.db.lock()?.execute(
-                    "UPDATE jobs SET status='failed',error=$1 WHERE id=$2 AND status!='cancelled'",
+                    "UPDATE jobs SET status=CASE WHEN status='pausing' THEN 'paused' ELSE 'failed' END,error=CASE WHEN status='pausing' THEN '' ELSE $1 END WHERE id=$2 AND status!='cancelled'",
                     &[&e.to_string(), &n],
                 )?;
             }
         }
         self.db.lock()?.execute(
-            "INSERT INTO events(job,stage,status) SELECT id,$1,status FROM jobs WHERE id=$2",
-            &[&stage, &n],
+            "INSERT INTO events(job,stage,status,elapsed_ms,metrics) SELECT id,$1,status,$3,metrics FROM jobs WHERE id=$2",
+            &[&stage, &n,&(start.elapsed().as_millis() as i64)],
         )?;
+        if stage == "render"
+            && self
+                .db
+                .lock()?
+                .query_opt("SELECT id FROM jobs WHERE id=$1 AND status='done'", &[&n])?
+                .is_some()
+        {
+            self.clear_segments(n);
+        }
         eprintln!("job={n} stage={stage} finished");
         Ok(true)
     }

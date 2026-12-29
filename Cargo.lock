@@ -2660,7 +2660,7 @@ dependencies = [
 
 [[package]]
 name = "reup"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "reup-core",
  "serde_json",
@@ -2671,7 +2671,7 @@ dependencies = [
 
 [[package]]
 name = "reup-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "dunce",

@@ -10,6 +10,13 @@ export type Job = {
   error: string;
   progress: number;
   output?: string;
+  metrics?: Metrics;
+  elapsed?: number;
+  encoder?: string;
+  asr?: string;
+  decoder?: string;
+  ocr?: string;
+  camera?: string;
 };
 export const status: Record<string, string> = {
   queued: "Đang chờ",
@@ -19,6 +26,7 @@ export const status: Record<string, string> = {
   done: "Hoàn thành",
   failed: "Cần kiểm tra",
   cancelled: "Đã hủy",
+  retry_cpu: "Chạy lại trên CPU",
   paused: "Tạm dừng",
   pausing: "Đang dừng",
 };
@@ -46,3 +54,26 @@ export type Props = {
   run: (task: () => Promise<void>) => void;
   refresh: () => Promise<void>;
 };
+
+export type Metrics = {
+  speed?: number;
+  eta?: number;
+  cpu: number;
+  ram: number;
+  peak: number;
+  free: number;
+  gpu?: number;
+  vram?: number;
+  peakVram?: number;
+  total?: number;
+};
+export type Box = [number, number, number, number];
+export type RegionPreset = {
+  subtitle?: Box;
+  hud?: Box;
+  face?: Box;
+  camera: string;
+};
+export function presets(): Record<string, RegionPreset> {
+  return JSON.parse(localStorage.getItem("regions-v1") || "{}");
+}

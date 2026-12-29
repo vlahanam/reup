@@ -15,6 +15,16 @@ def stamp(seconds, style):
 def subtitles(p):
     w, h = p["info"]["width"], p["info"]["height"]
     size = max(13, round(h * p["options"].get("size", 0.052)))
+    opts = p["options"]
+    face = opts.get("font", "Arial")
+    if face not in ("Arial", "Segoe UI", "Tahoma"):
+        raise ValueError("Phông chữ không hợp lệ")
+    color = {"Vàng": "00E5FF", "Xanh ngọc": "B5E365"}.get(opts.get("color"), "FFFFFF")
+    outline = min(6, max(0, int(opts.get("outline", max(1, size // 17)))))
+    shadow = min(6, max(0, int(opts.get("shadow", 1))))
+    panel = {"Đen": "70000000", "Xanh đậm": "70503116"}.get(opts.get("panel"))
+    border = 3 if panel else 1
+    stroke = panel or "00101010"
     lines = {
         "ass": [
             f"""[Script Info]
@@ -24,7 +34,7 @@ PlayResY: {h}
 WrapStyle: 0
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Arial,{size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,{max(1, size // 17)},1,5,12,12,12,1
+Style: Default,{face},{size},&H00{color},&H00FFFFFF,&H{stroke},&H80000000,-1,0,0,0,100,100,0,0,{border},{outline},{shadow},5,12,12,12,1
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"""
         ],
@@ -45,14 +55,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
         content = r"\N".join(chunks)
         margin = min(0.46, len(max(chunks, key=len)) * font * 0.31 / w)
         cx = round(w * min(1 - margin, max(margin, (x + r) / 2)))
-        cy = round(h * min(0.9, max(0.1, (y + d) / 2)))
+        cy = round(h * min(0.9, max(0.1, opts.get("position") or (y + d) / 2)))
         hud = p["options"].get("hud")
         if (
             hud
             and cy + font * len(chunks) * 0.7 >= hud[1] * h
             and cy - font * len(chunks) * 0.7 < hud[3] * h
         ):
-            cy = max(font, round(hud[1] * h - font * len(chunks) * 0.8))
+            padding = font * len(chunks) * 0.8
+            above = round(hud[1] * h - padding)
+            below = round(hud[3] * h + padding)
+            if above >= padding:
+                cy = above
+            elif below <= h - padding:
+                cy = below
+            else:
+                raise ValueError("Không đủ chỗ đặt phụ đề ngoài HUD. Giảm cỡ chữ hoặc đổi vùng.")
         tag = rf"{{\pos({cx},{cy})\fs{font}}}"
         lines["ass"].append(
             f"Dialogue: 0,{stamp(a, 'ass')},{stamp(b, 'ass')},Default,,0,0,0,,{tag}{content}"

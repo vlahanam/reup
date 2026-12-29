@@ -19,6 +19,8 @@ import {
   MonitorPlay,
 } from "lucide-react";
 import { status, stages, basename, call, type Job, type Prefs } from "./api";
+import { Progress } from "./progress";
+import { presets } from "./api";
 import { Editor } from "./editor";
 import { Settings } from "./settings";
 import "./style.css";
@@ -49,8 +51,13 @@ function App() {
     [pending, busy] = useState(false);
   const [sources, setSources] = useState(""),
     [output, dest] = useState(localStorage.getItem("output") || ""),
+    [scratch, temp] = useState(localStorage.getItem("scratch") || ""),
     [rights, agree] = useState(false),
-    [opts, set] = useState(defaults);
+    [opts, set] = useState<typeof defaults>(() => ({
+      ...defaults,
+      ...JSON.parse(localStorage.getItem("options-v3") || "{}"),
+    }));
+  const [preset, choose] = useState("");
   const files = Array.from(
     new Set(
       sources
@@ -142,8 +149,15 @@ function App() {
     });
   const submit = () =>
     run(async () => {
-      await call("enqueue", { sources: files, rights, output, options: opts });
+      await call("enqueue", {
+        sources: files,
+        rights,
+        output,
+        options: { ...opts, ...presets()[preset], scratch },
+      });
       localStorage.setItem("output", output);
+      localStorage.setItem("scratch", scratch);
+      localStorage.setItem("options-v3", JSON.stringify(opts));
       setSources("");
       agree(false);
       await refresh();
@@ -270,6 +284,27 @@ function App() {
                     </button>
                   </div>
                 </label>
+                <label>
+                  Thư mục tạm khi xuất
+                  <div className="folder">
+                    <input
+                      value={scratch}
+                      placeholder="Mặc định trong hồ sơ ứng dụng"
+                      onChange={(e) => temp(e.target.value)}
+                    />
+                    <button
+                      title="Chọn thư mục tạm"
+                      onClick={() =>
+                        run(async () => {
+                          const folder = await open({ directory: true });
+                          if (folder) temp(folder);
+                        })
+                      }
+                    >
+                      <FolderOpen />
+                    </button>
+                  </div>
+                </label>
               </section>
               <section className="panel">
                 <h2>
@@ -287,6 +322,24 @@ function App() {
                     </button>
                   ))}
                 </div>
+                <label>
+                  Mẫu vùng theo kênh
+                  <select
+                    value={preset}
+                    onChange={(e) => choose(e.target.value)}
+                  >
+                    <option value="">Không dùng mẫu</option>
+                    {Object.keys(presets()).map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                </label>
+                {preset && (
+                  <p>
+                    Áp dụng vùng chữ, HUD và cách che người dẫn đã lưu cho cả
+                    lô.
+                  </p>
+                )}
                 <p>
                   {opts.auto
                     ? "Tự tìm chữ và xuất khi không có cảnh báo. Kiểm tra kết quả trước khi sử dụng."
@@ -346,7 +399,8 @@ function App() {
                       [
                         ["blur", "Làm mờ"],
                         ["pixel", "Ô vuông"],
-                        ["inpaint", "Phục hồi thử"],
+                        ["inpaint", "Nền + Telea"],
+                        ["lama", "Nền + LaMa AI"],
                       ],
                     ],
                     ["format", "Định dạng", ["mp4", "mkv"]],
@@ -378,9 +432,11 @@ function App() {
                   </label>
                 ))}
               </div>
-              {opts.effect === "inpaint" ? (
+              {["inpaint", "lama"].includes(opts.effect) ? (
                 <p className="warn">
-                  Phục hồi nền thử nghiệm có thể gây nhấp nháy.
+                  Phục hồi nền có thể gây nhấp nháy.{" "}
+                  {opts.effect === "lama" &&
+                    "LaMa tải 208 MB lần đầu và chạy chậm trên CPU. Nên xem thử trước."}
                 </p>
               ) : (
                 <label>
@@ -448,6 +504,12 @@ function App() {
             <div className="stats">
               {[
                 ["Tổng số", jobs.length],
+                ["Đang chờ", jobs.filter((j) => j.status === "queued").length],
+                [
+                  "Đang chạy",
+                  jobs.filter((j) => ["running", "pausing"].includes(j.status))
+                    .length,
+                ],
                 [
                   "Chờ duyệt",
                   jobs.filter((j) => ["review", "regions"].includes(j.status))
@@ -491,7 +553,14 @@ function App() {
                     <progress value={j.progress} max={1} />
                   </>
                 )}
+                <Progress job={j} run={run} />
                 <div className="actions">
+                  {j.status === "failed" &&
+                    ["preview", "render"].includes(j.stage) && (
+                      <button onClick={() => change(j.id, "edit")}>
+                        Sửa thông số xuất
+                      </button>
+                    )}
                   {["regions", "review", "done"].includes(j.status) && (
                     <button className="primary" onClick={() => pick(j)}>
                       <CheckCircle2 />
@@ -511,7 +580,7 @@ function App() {
                   )}
                   {["queued", "running"].includes(j.status) && (
                     <button onClick={() => change(j.id, "pause")}>
-                      Dừng sau bước này
+                      Tạm dừng
                     </button>
                   )}
                   {["paused", "failed"].includes(j.status) && (

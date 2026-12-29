@@ -8,7 +8,15 @@ import time
 from pathlib import Path
 
 
-def run(stage, p, progress):
+def run(stage, p, progress, commit):
+    if stage == "models":
+        from models import MANIFEST, resolve
+
+        name = p["model"]
+        if name not in MANIFEST:
+            raise ValueError("Mô hình không hỗ trợ")
+        resolve(name, progress)
+        return {"bytes": sum(item[1] for item in MANIFEST[name]["files"].values())}
     if "stamp" in p:
         stat = Path(p["path"]).stat()
         if p["stamp"] != [stat.st_size, stat.st_mtime_ns]:
@@ -20,7 +28,7 @@ def run(stage, p, progress):
     if stage in ("preview", "render"):
         from render import export
 
-        return export(p, progress, stage == "preview")
+        return export(p, progress, stage == "preview", commit)
     if stage == "camera":
         from tracking import camera
 
@@ -39,18 +47,31 @@ def main():
         raw = json.dumps(dict(version=1, id=request["id"], type=kind, **data))
         print(raw, file=sys.__stdout__, flush=True)
 
+    def commit():
+        emit("publishing")
+        if sys.stdin.buffer.readline().strip() != b"publish":
+            raise ValueError("Không thể xác nhận xuất tệp")
+
+    from metrics import Monitor
+
+    monitor = Monitor(request["payload"].get("options", {}).get("scratch"))
     last = 0
 
-    def progress(value):
+    def progress(value, **transfer):
         nonlocal last
         if time.monotonic() - last > 0.4:
             last = time.monotonic()
-            emit("progress", value=value)
+            emit("progress", value=value, metrics={**monitor.read(), **transfer})
 
     try:
         with contextlib.redirect_stdout(sys.stderr):
             progress(0)
-            changes = run(request["stage"], request["payload"], progress)
+            payload = request["payload"]
+            changes = run(request["stage"], payload, progress, commit)
+            if "decoder" in payload and request["stage"] in ("ocr", "camera"):
+                changes["decoder"] = payload["decoder"]
+            monitor.update = 0
+            emit("progress", value=1, metrics=monitor.read())
             Path("result.tmp").write_text(
                 json.dumps(changes, ensure_ascii=False, allow_nan=False), encoding="utf8"
             )

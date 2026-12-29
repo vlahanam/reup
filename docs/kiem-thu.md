@@ -1,4 +1,46 @@
-# Reup Studio 0.2 · Kiểm thử chuyển sang PostgreSQL 18
+# Reup Studio 0.3 · Báo cáo P0–P4
+
+Ngày 29/12/2026. [Hướng dẫn Windows và RTX 3060](WINDOWS.md) · [Roadmap](../README.md) · [Tiêu chí nghiệm thu](thiet-ke.md). Các kết quả 0.1 và 0.2 ở cuối trang là lịch sử.
+
+## P0 · Môi trường và thiết bị
+
+- Dựng release Tauri 2 bằng MinGW-w64 trong WSL2. Đã chạy EXE trên Windows 11 Intel Arc, kiểm tra màn hình Video mới qua Windows UI Automation, khởi động và thoát ứng dụng. PostgreSQL 18.7 là kho dữ liệu đang dùng.
+- Đã chạy setup_gpu.py trong thư mục thử trên Windows, tải và kiểm tra sáu gói NVIDIA theo SHA-256. Kiểm tra nạp DLL không báo lỗi. Bản PyAV liệt kê cuda, bản ONNX Runtime liệt kê CUDAExecutionProvider. Máy này không có NVIDIA. Check-RTX.cmd ghi nhận QSV H.264 và libx264 hoạt động. Whisper CUDA, hai encoder NVENC, NVDEC, YOLOX CUDA và PP-OCR CUDA chưa đạt trên máy này. Cần chạy lại trên RTX 3060.
+- Windows dùng onnxruntime-gpu 1.23.2 và đường dự phòng CPU. Detector và recognizer PP-OCRv4 chạy qua RapidOCR. Rust chỉ lập lịch một công đoạn AI. Khi một worker OCR, ASR hoặc theo dõi dùng GPU thoát đột ngột, Core thử lại một lần trên CPU. Bộ nhớ dành cho vùng cấp phát CUDA của phiên YOLOX hoặc LaMa giới hạn 6 GiB. Các thành phần khác có bộ cấp phát riêng nên đây không phải giới hạn VRAM toàn ứng dụng.
+
+## P1 · Nhập, dịch và xuất
+
+- Bài tải chạy yt-dlp với máy chủ HTTP nội bộ có danh sách phát HLS 360p tạo từ clip của dự án. Đã xác minh nhận tiến độ, độ phân giải và thời lượng. Rust vẫn giới hạn đầu vào mạng ở URL Bilibili HTTPS hợp lệ. Chưa có URL Bilibili được phép để kiểm thử trực tiếp.
+- Bài tích hợp qua trường hợp thiếu khóa, nhập bản dịch thủ công, lưu nháp PostgreSQL, xem thử và xuất H.264. Thử riêng xem từ giây 8, HEVC/MKV, phông Tahoma, viền, bóng, nền chữ, đường dẫn tạm có dấu và AAC giữ nguyên từng byte sau khi trích ADTS. Không dùng bản dịch tay làm bằng chứng chất lượng DeepSeek. Bài live_and_cache chưa chạy vì thiếu khóa.
+- Có thể lấy khung từ video gốc để khoanh vùng, chọn mẫu kênh, lọc câu cần đối chiếu và đổi kiểu chữ. Video không được WebView2 giải mã có thể chỉ hiện ảnh đầu. Chưa kiểm tra tự động mọi thao tác giao diện.
+
+## P2 · Tự động hóa
+
+- tests/layouts.py đặt cùng một dòng của clip dự án ở trên, giữa và dưới khung hình 640×360. Cả ba lần đọc đúng “我们需要更多的红石”, điểm nội bộ 0,997–0,998. Đây là ba biến thể của một dòng chữ, chưa có số đo CER hoặc F1 trên kênh độc lập.
+- OCR ưu tiên dải chữ gần giữa theo chiều ngang, xử lý thay đổi hàng điểm ảnh, bỏ vùng HUD tự động. ASR đọc chồng 2 giây mỗi phía, phân từ về một đoạn theo trung điểm. Theo dõi ưu tiên ID đang bám và các ứng viên ở hai cạnh, mở rộng nhanh và thu vùng từ từ. Cần kiểm tra ngoại lệ camera biến mất hoặc chuyển vị trí. Khi không đủ độ phủ hoặc có bất đồng, tác vụ tự động chuyển sang duyệt.
+
+## P3 · Lưu tiến độ, kiểm thử và phát hành
+
+- Kiểm tra trạng thái PostgreSQL, lưu khóa DPAPI, tạm dừng worker trong lúc OCR và tiếp tục. Dừng được kiểm tra qua tiến độ hoặc mỗi giây khi worker im lặng. Giới hạn im lặng 10 phút. Dịch còn phải đợi yêu cầu HTTPS đang thực hiện. Nhật ký hiển thị thời gian và mẫu tài nguyên từng công đoạn. Số đo VRAM là toàn bộ GPU đầu tiên. Với tác vụ dịch Rust, không có mẫu worker.
+- tests/test_resume.py tạo video VFR có AAC. Bài thử dừng sau hai đoạn 2 giây rồi ghi hỏng một đoạn trong thư mục tạm. Khi tiếp tục, chỉ đoạn còn toàn vẹn được dùng lại. Luồng âm thanh giữ nguyên, PTS từng khung sai lệch trong ngưỡng 2 ms, không có video đầu ra dở dang. Khi xuất thật, đoạn mặc định dài 120 giây. Đầu ra chỉ được công bố sau khi Core xác nhận. Chưa kiểm thử cắt điện đúng lúc đổi tên tệp.
+- tests/long_render.py chạy 10.800 khung 320×180, 1 fps trong 3 giờ thời gian video, 90 đoạn. Kết quả đúng 10.800 giây và 10.800 khung, xuất mất 32,64 giây, RSS lớn nhất theo GNU time 90.668 KiB. Lượt riêng 1920×1080, 1 fps, 1.800 khung mất 33,59 giây, RSS 848.392 KiB. Cả hai dùng testsrc2 không tiếng và phụ đề định sẵn.
+- Bài pipeline 30 phút trên WSL2 dùng clip mẫu 640×360, lấy 1 fps và giữ khung cuối cùng với âm thanh im lặng sau phần đầu. Đã chạy import, OCR, Whisper Tiny, YOLOX và ByteTrack, ghép câu, nhánh thiếu khóa DeepSeek, lưu nháp, xem thử và xuất libx264. Thời gian 128,37 giây, RSS lớn nhất 291.820 KiB theo GNU time. Phần lớn video đứng hình nên không suy tốc độ gameplay từ phép đo này.
+- 11 bài pytest qua. WSL2 có 4 bài unit Rust qua và 4 bài tích hợp qua khi bật media. Native Windows 11 có 5 bài tích hợp qua trong 99,37 giây bao gồm tạo cụm PostgreSQL riêng. MinGW có cảnh báo `corrupt .drectve at end of def file` khi liên kết binary kiểm thử. Release build, TypeScript, Vite, ESLint, Cargo fmt, Clippy và Ruff đều qua.
+- ZIP 0.3 có 9.649 mục, 722.092.926 byte, 1.450.224.164 byte sau giải nén. Đã kiểm CRC, đối chiếu EXE và mã Python bên trong. [SHA-256](../dist/ReupStudio-win64.sha256). Gói portable chưa ký, cần thử thêm Windows 10 sạch, hết đĩa, gián đoạn mạng dài, mất điện, nâng cấp ở nhiều cấu hình và tải 1080p30/60 hàng giờ.
+
+## P4 · Phục hồi nền
+
+tests/benchmark_fill.py so sánh sáu khung 320×180 với nền ô vuông đã biết, có chữ che và vùng HUD. Mô hình [LaMa FP32](https://huggingface.co/Carve/LaMa-ONNX) suy luận một lần, năm khung tiếp theo dùng lại kết quả. Thời gian gồm nạp mô hình từ đĩa. RAM lấy theo mẫu sau mỗi khung. MAE là sai khác tuyệt đối trung bình trước nén trên vùng che ngoài HUD, thang 0–255, càng thấp càng tốt.
+
+| Chế độ | MAE Windows | Giây Windows | RAM Windows (MiB) | MAE WSL2 | Giây WSL2 | RAM WSL2 (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| Làm mờ | 23,939 | 0,203 | 58 | 23,518 | 0,128 | 81 |
+| Telea | 41,407 | 0,141 | 59 | 41,407 | 0,116 | 84 |
+| LaMa | 6,946 | 11,141 | 663 | 6,946 | 7,487 | 1.031 |
+
+Ba chế độ đều giữ nguyên điểm ảnh trong ô HUD và biến thiên lỗi bằng 0 trên nền tĩnh này. LaMa là mô hình ảnh dùng tại các khung cần điền. Phần xử lý video dùng luồng quang học, kiểm tra viền và ngắt lịch sử khi đổi cảnh. Kết quả chưa cho biết mức nhấp nháy khi lia máy. Cần bộ video Minecraft có nhãn, chấm mù và số đo trên RTX trước khi chọn mặc định. Bản 0.3 vẫn mặc định làm mờ.
+
+## Lịch sử 0.2 · Kiểm thử chuyển sang PostgreSQL 18
 
 **29/12/2026.** Đã loại bỏ rusqlite và libsqlite3-sys khỏi đồ thị phụ thuộc Rust. Bản portable kèm PostgreSQL 18.7 x64. Python chỉ dùng trình đọc SQLite trong bước chuyển dữ liệu một lần khi có tệp của 0.1.
 

@@ -380,7 +380,7 @@ input[type="range"] {
   flex-wrap: wrap;
 }
 .stats {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
 }
 .stats div {
   color: var(--muted);
@@ -512,4 +512,20 @@ video {
   main {
     padding: 24px;
   }
+}
+details {
+  margin: 12px 0;
+}
+summary {
+  color: var(--mint);
+  cursor: pointer;
+  font-size: 13px;
+}
+.canvas video {
+  max-height: none;
+  pointer-events: none;
+}
+.editor .actions {
+  margin: 10px 0;
+  flex-wrap: wrap;
 }

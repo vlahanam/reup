@@ -152,11 +152,12 @@ def main():
             shutil.rmtree(site)
         staging.rename(site)
         marker.write_text(digest(lock))
-    for file in WORKER.glob("*.py"):
+    for file in [*WORKER.glob("*.py"), WORKER / "models.json"]:
         shutil.copy2(file, runtime)
     dest = out / "ReupStudio-win64.zip"
     with zipfile.ZipFile(dest.with_suffix(".tmp"), "w", zipfile.ZIP_DEFLATED, compresslevel=3) as z:
         z.write(args.binary, "ReupStudio/ReupStudio.exe")
+        z.write(ROOT / "tests/fixtures/Thử nghiệm.mp4", "ReupStudio/sample.mp4")
         loader = args.binary.with_name("WebView2Loader.dll")
         if loader.exists():
             z.write(loader, "ReupStudio/WebView2Loader.dll")
@@ -166,7 +167,15 @@ def main():
         for file in runtime.rglob("*"):
             if file.is_file() and "__pycache__" not in file.parts:
                 z.write(file, "ReupStudio/runtime/" + file.relative_to(runtime).as_posix())
-        for file in ["scripts/check_windows.py", "docs/WINDOWS.md", "workers/python/windows.lock"]:
+        for file in [
+            "scripts/check_windows.py",
+            "scripts/setup_gpu.py",
+            "scripts/cuda.json",
+            "scripts/Setup-RTX.cmd",
+            "scripts/Check-RTX.cmd",
+            "docs/WINDOWS.md",
+            "workers/python/windows.lock",
+        ]:
             z.write(ROOT / file, "ReupStudio/" + Path(file).name)
     dest.with_suffix(".tmp").replace(dest)
     dest.with_suffix(".sha256").write_text(digest(dest) + "  " + dest.name + "\n")
