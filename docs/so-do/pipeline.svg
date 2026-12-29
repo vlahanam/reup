@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 752" width="960" height="752" role="img"><title>Luồng xử lý video, duyệt và xuất bản</title><defs><marker id="end" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 10,5 0,10Z" fill="#476477"/></marker></defs><rect width="960" height="752" fill="#f3f6f9" rx="18"/>
+<rect x="30" y="24" width="425" height="80" rx="12" fill="#e2ecfe" stroke="#94b7e8" stroke-width="1.6"/>
+<text x="242.5" y="57.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#214d93">01   Nguồn được phép sử dụng</text>
+<text x="242.5" y="86.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#234b76">Tệp cục bộ hoặc danh sách URL</text>
+<rect x="505" y="24" width="425" height="80" rx="12" fill="#ffffff" stroke="#bad0dd" stroke-width="1.6"/>
+<text x="717.5" y="57.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#183750">02   Tải nếu cần và phân tích</text>
+<text x="717.5" y="86.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#3c566c">yt-dlp  →  FFprobe  →  Mốc thời gian</text>
+<path d="M455 64 H501" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<path d="M718 104 V136 H170 V165" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<path d="M718 104 V136 H480 V165" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<path d="M718 104 V136 H790 V165" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<rect x="25" y="169" width="290" height="113" rx="12" fill="#dcf5ee" stroke="#79c7b7" stroke-width="1.6"/>
+<text x="170.0" y="204.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#006655">03a   Phụ đề gốc</text>
+<text x="170.0" y="233.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#17594f">Thay đổi hình ảnh</text>
+<text x="170.0" y="259.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#17594f">OCR chữ và vị trí</text>
+<rect x="335" y="169" width="290" height="113" rx="12" fill="#dcf5ee" stroke="#79c7b7" stroke-width="1.6"/>
+<text x="480.0" y="204.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#006655">03b   Người dẫn</text>
+<text x="480.0" y="233.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#17594f">Vùng cố định hoặc</text>
+<text x="480.0" y="259.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#17594f">phát hiện và bám vùng</text>
+<rect x="645" y="169" width="290" height="113" rx="12" fill="#dcf5ee" stroke="#79c7b7" stroke-width="1.6"/>
+<text x="790.0" y="204.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#006655">03c   Lời thoại</text>
+<text x="790.0" y="233.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#17594f">Âm thanh 16 kHz</text>
+<text x="790.0" y="259.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#17594f">VAD + Faster-Whisper</text>
+<path d="M170 282 V315 H480 V344" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<path d="M480 282 V315 H480 V344" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<path d="M790 282 V315 H480 V344" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<rect x="110" y="348" width="740" height="80" rx="12" fill="#14364c" stroke="#14364c" stroke-width="1.6"/>
+<text x="480.0" y="381.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#ffffff">04   Đồng bộ chữ và lời nói, sau đó dịch</text>
+<text x="480.0" y="410.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#cfebf3">Ghép theo thời gian  ·  Áp dụng thuật ngữ  ·  Đánh dấu đoạn chưa chắc chắn</text>
+<path d="M480 428 V460 H230 V485" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<path d="M480 428 V460 H730 V485" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<rect x="25" y="489" width="410" height="84" rx="12" fill="#e2ecfe" stroke="#94b7e8" stroke-width="1.6"/>
+<text x="230.0" y="524.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#214d93">05a   Tự động</text>
+<text x="230.0" y="553.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#234b76">Áp dụng quy tắc chất lượng đã chọn</text>
+<rect x="525" y="489" width="410" height="84" rx="12" fill="#fff2d8" stroke="#e5b45f" stroke-width="1.6"/>
+<text x="730.0" y="524.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#874a01">05b   Chờ duyệt</text>
+<text x="730.0" y="553.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#834d11">Xem thử, sửa câu và vùng che, xác nhận</text>
+<path d="M435 531 H521" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<text x="480" y="515" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="16" font-weight="400" fill="#173750">Cờ lỗi</text>
+<path d="M230 573 V638" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<path d="M730 573 V609 H230 V638" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+<rect x="25" y="642" width="410" height="84" rx="12" fill="#dcf5ee" stroke="#79c7b7" stroke-width="1.6"/>
+<text x="230.0" y="677.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#006655">06   Kết xuất</text>
+<text x="230.0" y="706.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#17594f">Mặt nạ → hiệu ứng → ASS → mã hóa</text>
+<rect x="525" y="642" width="410" height="84" rx="12" fill="#dcf5ee" stroke="#79c7b7" stroke-width="1.6"/>
+<text x="730.0" y="677.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#006655">07   Kiểm tra và lưu</text>
+<text x="730.0" y="706.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#17594f">Đối chiếu A/V, tên mới, thông báo</text>
+<path d="M435 684 H521" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+</svg>

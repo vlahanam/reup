@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 630" width="960" height="630" role="img"><title>Kiến trúc ứng dụng Việt hóa video trên Windows</title><defs><marker id="end" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 10,5 0,10Z" fill="#476477"/></marker></defs><rect width="960" height="630" fill="#f3f6f9" rx="18"/>
+<rect x="110" y="24" width="740" height="83" rx="12" fill="#e2ecfe" stroke="#94b7e8" stroke-width="1.6"/>
+<text x="480.0" y="58.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="23" font-weight="700" fill="#214d93">React + TypeScript  ·  WebView2</text>
+<text x="480.0" y="87.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#234b76">Nhập nguồn   /   Hàng đợi   /   Xem và sửa   /   Cài đặt</text>
+<path d="M480 112 V164" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" marker-start="url(#end)"/>
+<text x="663" y="144" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="17" font-weight="400" fill="#173750">Lệnh Tauri  ·  Sự kiện tiến độ</text>
+<rect x="33" y="170" width="894" height="104" rx="12" fill="#14364c" stroke="#14364c" stroke-width="1.6"/>
+<text x="480.0" y="215.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="24" font-weight="700" fill="#ffffff">Tauri 2 + Rust  ·  Điều phối trên Windows</text>
+<text x="480.0" y="244.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#cfebf3">Xác thực đầu vào   /   Lập lịch GPU   /   Giám sát tiến trình   /   Kiểm tra kết quả</text>
+<path d="M171 279 V359" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" marker-start="url(#end)"/>
+<text x="243" y="325" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="16" font-weight="400" fill="#173750">tiến độ</text>
+<text x="97" y="325" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="16" font-weight="400" fill="#173750">Tham số</text>
+<path d="M480 279 V359" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" marker-start="url(#end)"/>
+<text x="552" y="325" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="16" font-weight="400" fill="#173750">UTF-8</text>
+<text x="406" y="325" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="16" font-weight="400" fill="#173750">JSONL</text>
+<path d="M789 279 V359" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" marker-start="url(#end)"/>
+<text x="861" y="325" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="16" font-weight="400" fill="#173750">bí mật</text>
+<text x="715" y="325" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="16" font-weight="400" fill="#173750">Giao dịch</text>
+<rect x="27" y="365" width="288" height="122" rx="12" fill="#ffffff" stroke="#bad0dd" stroke-width="1.6"/>
+<text x="171.0" y="405.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#183750">Công cụ media</text>
+<text x="171.0" y="434.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#3c566c">yt-dlp  ·  FFprobe</text>
+<text x="171.0" y="460.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#3c566c">FFmpeg  ·  libass</text>
+<rect x="336" y="365" width="288" height="122" rx="12" fill="#dcf5ee" stroke="#79c7b7" stroke-width="1.6"/>
+<text x="480.0" y="405.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#006655">Python AI Worker</text>
+<text x="480.0" y="434.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#17594f">OCR  ·  ASR  ·  Theo dõi</text>
+<text x="480.0" y="460.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#17594f">Đồng bộ và hiệu ứng</text>
+<rect x="645" y="365" width="288" height="122" rx="12" fill="#ffffff" stroke="#bad0dd" stroke-width="1.6"/>
+<text x="789.0" y="405.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#183750">Trạng thái</text>
+<text x="789.0" y="434.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#3c566c">PostgreSQL 18  ·  Cấu hình</text>
+<text x="789.0" y="460.0" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#3c566c">Windows DPAPI</text>
+<path d="M171 492 V532" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" marker-start="url(#end)"/>
+<path d="M480 492 V532" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" marker-start="url(#end)"/>
+<rect x="27" y="538" width="597" height="67" rx="12" fill="#ffffff" stroke="#bad0dd" stroke-width="1.6"/>
+<text x="325.5" y="564.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="700" fill="#183750">Thư mục riêng của từng tác vụ</text>
+<text x="325.5" y="593.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#3c566c">Video, dữ liệu thời gian, vùng che, ASS, bản xem thử</text>
+<rect x="645" y="538" width="288" height="67" rx="12" fill="#fff2d8" stroke="#e5b45f" stroke-width="1.6"/>
+<text x="789.0" y="564.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="19" font-weight="700" fill="#874a01">DeepSeek API</text>
+<text x="789.0" y="593.5" font-family="Segoe UI, DejaVu Sans, sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#834d11">Rust gọi khi được phép</text>
+<path d="M927 222 H946 V571 H935" stroke="#476477" stroke-width="2.5" fill="none" marker-end="url(#end)" />
+</svg>

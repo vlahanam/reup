@@ -1,0 +1,13 @@
+.tools/
+target/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.env*
+*.sqlite*
+.venv/
+.ruff_cache/
+.pytest_cache/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/runtime/
